@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Library Management System</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 0 20px;
+        }
+
+        .section {
+            margin-bottom: 20px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+
+        input,
+        button {
+            margin: 5px 0;
+            padding: 5px;
+        }
+
+        pre {
+            background: #f4f4f4;
+            padding: 10px;
+            overflow-x: auto;
+        }
+
+        .nav {
+            margin-bottom: 20px;
+        }
+
+        .nav button {
+            margin-right: 10px;
+        }
+
+        #user-info {
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Library Management System</h1>
+    <div id="user-info"></div>
+
+    <div class="section" id="auth-section">
+        <div id="login-form">
+            <h2>Login</h2>
+            <input type="text" id="username" placeholder="Username">
+            <input type="password" id="password" placeholder="Password">
+            <button onclick="login()">Login</button>
+            <p>Don't have an account? <a href="#" onclick="showRegister()">Register</a></p>
+        </div>
+
+        <div id="register-form" style="display:none;">
+            <h2>Register</h2>
+            <input type="text" id="reg-username" placeholder="Username">
+            <input type="password" id="reg-password" placeholder="Password">
+            <button onclick="register()">Register</button>
+            <p>Already have an account? <a href="#" onclick="showLogin()">Login</a></p>
+        </div>
+        <div id="auth-result"></div>
+    </div>
+
+    <div id="main-app" style="display:none;">
+        <div class="nav">
+            <button onclick="showSection('book-section')">Books</button>
+            <button onclick="showSection('member-section')">Members</button>
+            <button onclick="showSection('transaction-section')">Transactions</button>
+            <button onclick="logout()">Logout</button>
+        </div>
+
+        <div class="section" id="book-section">
+            <h2>Books</h2>
+
+            <h3>Add Book</h3>
+            <input type="text" id="book-title" placeholder="Title">
+            <input type="text" id="book-author" placeholder="Author">
+            <select id="book-category-id">
+                <option value="" disabled selected>Select Category</option>
+            </select>
+            <input type="number" id="book-copies" placeholder="Total Copies" value="1" min="1">
+            <button onclick="addBook()">Add Book</button>
+
+            <h3>Search Books</h3>
+            <input type="text" id="search-keyword" placeholder="Keyword">
+            <button onclick="searchBooks()">Search</button>
+            <pre id="book-result"></pre>
+
+            <h3>Delete Book</h3>
+            <input type="number" id="delete-book-id" placeholder="Book ID">
+            <button onclick="deleteBook()">Delete Book</button>
+        </div>
+
+        <!-- ... (Member and Transaction sections remain same) ... -->
+
+
+
+    </div>
+
+    <div class="section" id="member-section" style="display:none;">
+        <h2>Members</h2>
+
+        <h3>Member List</h3>
+        <div id="member-list-container">Loading members...</div>
+
+        <h3>Add Member</h3>
+        <input type="text" id="member-name" placeholder="Name">
+        <input type="email" id="member-email" placeholder="Email">
+        <input type="text" id="member-phone" placeholder="Phone">
+        <button onclick="addMember()">Add Member</button>
+        <pre id="member-result"></pre>
+    </div>
+
+    <div class="section" id="transaction-section" style="display:none;">
+        <h2>Transactions</h2>
+        <h3>Issue Book</h3>
+        <input type="number" id="issue-book-id" placeholder="Book ID">
+        <select id="issue-member-id">
+            <option value="" disabled selected>Select Member</option>
+        </select>
+        <button onclick="issueBook()">Issue Book</button>
+
+        <h3>Return Book</h3>
+        <input type="number" id="return-book-id" placeholder="Book ID">
+        <select id="return-member-id">
+            <option value="" disabled selected>Select Member</option>
+        </select>
+        <button onclick="returnBook()">Return Book</button>
+        <pre id="transaction-result"></pre>
+    </div>
+    </div>
+
+    <script>
+        let token = localStorage.getItem('token');
+
+        if (token) {
+            document.getElementById('auth-section').style.display = 'none';
+            document.getElementById('main-app').style.display = 'block';
+            fetchUserInfo();
+            // Fetch categories and members as they are needed for transactions/display
+            fetchCategories();
+            fetchMembers();
+        }
+
+        function showSection(sectionId) {
+            document.getElementById('book-section').style.display = 'none';
+            document.getElementById('member-section').style.display = 'none';
+            document.getElementById('transaction-section').style.display = 'none';
+            document.getElementById(sectionId).style.display = 'block';
+
+            if (sectionId === 'book-section') {
+                fetchCategories();
+            } else if (sectionId === 'member-section' || sectionId === 'transaction-section') {
+                fetchMembers(); // Refresh members list when visiting these sections
+            }
+        }
+
+        async function fetchMembers() {
+            try {
+                const response = await fetch('/members/', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                if (handleAuthError(response)) return;
+                const members = await response.json();
+
+                // Populate Member List
+                const memberListContainer = document.getElementById('member-list-container');
+                if (memberListContainer) {
+                    if (members.length === 0) {
+                        memberListContainer.innerHTML = '<p>No members found.</p>';
+                    } else {
+                        let tableHtml = '<table border="1" cellpadding="5" style="border-collapse: collapse; width: 100%;"><tr><th>ID</th><th>Name</th><th>Email</th><th>Action</th></tr>';
+                        members.forEach(member => {
+                            tableHtml += `<tr>
+                                <td>${member.id}</td>
+                                <td>${member.name}</td>
+                                <td>${member.email}</td>
+                                <td><button onclick="deleteMember(${member.id})" style="background-color: #ff4444; color: white; border: none; padding: 5px 10px; cursor: pointer;">Delete</button></td>
+                            </tr>`;
+                        });
+                        tableHtml += '</table>';
+                        memberListContainer.innerHTML = tableHtml;
+                    }
+                }
+
+                // Populate Dropdowns in Transaction Section
+                const issueSelect = document.getElementById('issue-member-id');
+                const returnSelect = document.getElementById('return-member-id');
+
+                const updateSelect = (selectElement) => {
+                    if (!selectElement) return;
+                    selectElement.innerHTML = '<option value="" disabled selected>Select Member</option>';
+                    members.forEach(member => {
+                        const option = document.createElement('option');
+                        option.value = member.id;
+                        option.text = `${member.name} (ID: ${member.id})`;
+                        selectElement.appendChild(option);
+                    });
+                };
+
+                updateSelect(issueSelect);
+                updateSelect(returnSelect);
+
+            } catch (error) {
+                console.error("Failed to fetch members", error);
+            }
+        }
+
+        async function deleteMember(memberId) {
+            if (!confirm("Are you sure you want to delete this member?")) return;
+            try {
+                const response = await fetch(`/members/${memberId}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                if (handleAuthError(response)) return;
+                if (response.ok) {
+                    alert("Member deleted successfully");
+                    fetchMembers(); // Refresh list and dropdowns
+                } else {
+                    alert("Failed to delete member");
+                }
+            } catch (error) {
+                console.error("Error deleting member", error);
+                alert("Error deleting member");
+            }
+        }
+
+        async function fetchCategories() {
+            try {
+                const response = await fetch('/categories/', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                if (handleAuthError(response)) return;
+                const categories = await response.json();
+                const select = document.getElementById('book-category-id');
+                // Keep the default option
+                select.innerHTML = '<option value="" disabled selected>Select Category</option>';
+                categories.forEach(cat => {
+                    const option = document.createElement('option');
+                    option.value = cat.id;
+                    option.text = cat.name;
+                    select.appendChild(option);
+                });
+            } catch (error) {
+                console.error("Failed to fetch categories", error);
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('token');
+            location.reload();
+        }
+
+        function showRegister() {
+            document.getElementById('login-form').style.display = 'none';
+            document.getElementById('register-form').style.display = 'block';
+            document.getElementById('auth-result').innerText = '';
+        }
+
+        function showLogin() {
+            document.getElementById('register-form').style.display = 'none';
+            document.getElementById('login-form').style.display = 'block';
+            document.getElementById('auth-result').innerText = '';
+        }
+
+        function handleAuthError(response) {
+            if (response.status === 401) {
+                alert("Session expired. Please login again.");
+                logout();
+                return true;
+            }
+            return false;
+        }
+
+        async function fetchUserInfo() {
+            try {
+                const response = await fetch('/auth/me', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                if (handleAuthError(response)) return;
+                if (response.ok) {
+                    const data = await response.json();
+                    document.getElementById('user-info').innerText = `Logged in as: ${data.username} (User ID: ${data.id})`;
+                }
+            } catch (error) {
+                console.error("Failed to fetch user info", error);
+            }
+        }
+
+        async function register() {
+            const username = document.getElementById('reg-username').value;
+            const password = document.getElementById('reg-password').value;
+
+            try {
+                const response = await fetch('/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                const data = await response.json();
+                if (response.ok) {
+                    document.getElementById('auth-result').innerText = 'Registration Successful! Please Login.';
+                    showLogin();
+                } else {
+                    document.getElementById('auth-result').innerText = 'Error: ' + data.detail;
+                }
+            } catch (error) {
+                document.getElementById('auth-result').innerText = 'Error: ' + error.message;
+            }
+        }
+
+        async function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const formData = new FormData();
+            formData.append('username', username);
+            formData.append('password', password);
+
+            try {
+                const response = await fetch('/auth/login', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+                if (response.ok) {
+                    token = data.access_token;
+                    localStorage.setItem('token', token);
+                    document.getElementById('auth-result').innerText = 'Login Successful';
+                    document.getElementById('auth-section').style.display = 'none';
+                    document.getElementById('main-app').style.display = 'block';
+                    fetchUserInfo();
+                } else {
+                    document.getElementById('auth-result').innerText = 'Error: ' + data.detail;
+                }
+            } catch (error) {
+                document.getElementById('auth-result').innerText = 'Error: ' + error.message;
+            }
+        }
+
+        async function addBook() {
+            const title = document.getElementById('book-title').value;
+            const author = document.getElementById('book-author').value;
+            const categoryId = document.getElementById('book-category-id').value;
+            const copies = document.getElementById('book-copies').value;
+
+            try {
+                const response = await fetch('/books/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify({
+                        title: title,
+                        author: author,
+                        category_id: parseInt(categoryId),
+                        total_copies: parseInt(copies)
+                    })
+                });
+                if (handleAuthError(response)) return;
+                const data = await response.json();
+                alert(JSON.stringify(data));
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+
+        async function searchBooks() {
+            const keyword = document.getElementById('search-keyword').value;
+            try {
+                const response = await fetch(`/books/?keyword=${keyword}`, {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                if (handleAuthError(response)) return;
+                const data = await response.json();
+
+                let html = '';
+                if (data.length === 0) {
+                    html = '<p>No books found.</p>';
+                } else {
+                    html = '<table border="1" cellpadding="5" style="border-collapse: collapse; width: 100%; margin-top: 10px;">';
+                    html += '<tr><th>ID</th><th>Title</th><th>Author</th><th>Category</th><th>Copies (Available/Total)</th></tr>';
+                    data.forEach(book => {
+                        html += `<tr>
+                            <td>${book.id}</td>
+                            <td>${book.title}</td>
+                            <td>${book.author}</td>
+                            <td>${book.category_name || 'N/A'}</td>
+                            <td>${book.available_copies} / ${book.total_copies}</td>
+                        </tr>`;
+                    });
+                    html += '</table>';
+                }
+                document.getElementById('book-result').innerHTML = html;
+            } catch (error) {
+                document.getElementById('book-result').innerText = 'Error: ' + error.message;
+            }
+        }
+
+        async function deleteBook() {
+            const bookId = document.getElementById('delete-book-id').value;
+            if (!bookId) {
+                alert("Please enter a Book ID");
+                return;
+            }
+            if (!confirm("Are you sure you want to delete this book?")) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`/books/${bookId}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': 'Bearer ' + token
+                    }
+                });
+                if (handleAuthError(response)) return;
+
+                let data;
+                const contentType = response.headers.get("content-type");
+                if (contentType && contentType.indexOf("application/json") !== -1) {
+                    data = await response.json();
+                } else {
+                    const text = await response.text();
+                    data = { detail: text || response.statusText };
+                }
+
+                if (response.ok) {
+                    alert("Book deleted successfully");
+                    document.getElementById('delete-book-id').value = '';
+                } else {
+                    alert('Error: ' + (data.detail || "Unknown error"));
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+
+        async function addMember() {
+            const name = document.getElementById('member-name').value;
+            const email = document.getElementById('member-email').value;
+            const phone = document.getElementById('member-phone').value;
+            try {
+                const response = await fetch('/members/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify({ name, email, phone })
+                });
+                if (handleAuthError(response)) return;
+                const data = await response.json();
+                document.getElementById('member-result').innerText = JSON.stringify(data, null, 2);
+            } catch (error) {
+                document.getElementById('member-result').innerText = 'Error: ' + error.message;
+            }
+        }
+
+        async function issueBook() {
+            const bookId = document.getElementById('issue-book-id').value;
+            const memberId = document.getElementById('issue-member-id').value;
+            try {
+                const response = await fetch('/transactions/issue', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify({ book_id: parseInt(bookId), member_id: parseInt(memberId) })
+                });
+                if (handleAuthError(response)) return;
+                const data = await response.json();
+                document.getElementById('transaction-result').innerText = JSON.stringify(data, null, 2);
+            } catch (error) {
+                document.getElementById('transaction-result').innerText = 'Error: ' + error.message;
+            }
+        }
+
+        async function returnBook() {
+            const bookId = document.getElementById('return-book-id').value;
+            const memberId = document.getElementById('return-member-id').value;
+            try {
+                const response = await fetch('/transactions/return', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify({ book_id: parseInt(bookId), member_id: parseInt(memberId) })
+                });
+                if (handleAuthError(response)) return;
+                const data = await response.json();
+                document.getElementById('transaction-result').innerText = JSON.stringify(data, null, 2);
+            } catch (error) {
+                document.getElementById('transaction-result').innerText = 'Error: ' + error.message;
+            }
+        }
+    </script>
+</body>
+
+</html>
